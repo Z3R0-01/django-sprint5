@@ -7,43 +7,32 @@
         Блогикум
       </a>
       {% with request.resolver_match.view_name as view_name %}
-        <ul class="nav  nav-pills">
+        <ul class="nav nav-pills">
           <li class="nav-item">
-            <a class="nav-link {% if view_name == 'blog:index' %} active {% endif %}" href="{% url 'blog:index' %}">
-              Лента записей
-            </a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link {% if view_name == 'pages:about' %} active {% endif %}" href="{% url 'pages:about' %}">
+            <a class="nav-link{% if view_name == 'pages:about' %} text-white{% endif %}" href="{% url 'pages:about' %}">
               О проекте
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link {% if view_name == 'pages:rules' %} active {% endif %}" href="{% url 'pages:rules' %}">
-              Наши правила
+            <a class="nav-link{% if view_name == 'pages:rules' %} text-white{% endif %}" href="{% url 'pages:rules' %}">
+              Правила
             </a>
           </li>
-          {% if user.is_authenticated %}
-            <li class="nav-item">
-              <a class="nav-link" href="{% url 'blog:create_post' %}">Написать пост</a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="{% url 'blog:profile' user.username %}">{{ user.username }}</a>
-            </li>
-            <li class="nav-item">
-              <form method="post" action="{% url 'logout' %}">
+          <li class="nav-item">
+            {% if user.is_authenticated %}
+              <form class="btn-group" method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
-                <button class="nav-link" type="submit">Выйти</button>
+                <a class="btn btn-outline-primary rounded-start" href="{% url 'blog:create_post' %}">Написать пост</a>
+                <a class="btn btn-outline-primary" href="{% url 'blog:profile' user.username %}">{{ user.username }}</a>
+                <button class="btn btn-outline-primary" type="submit">Выйти</button>
               </form>
-            </li>
-          {% else %}
-            <li class="nav-item">
-              <a class="nav-link" href="{% url 'login' %}">Войти</a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="{% url 'registration' %}">Регистрация</a>
-            </li>
-          {% endif %}
+            {% else %}
+              <div class="btn-group">
+                <a class="btn btn-outline-primary" href="{% url 'login' %}">Войти</a>
+                <a class="btn btn-outline-primary" href="{% url 'registration' %}">Регистрация</a>
+              </div>
+            {% endif %}
+          </li>
         </ul>
       {% endwith %}
     </div>

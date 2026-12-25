@@ -1,7 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.timezone import now
 from django.views.decorators.http import require_POST
@@ -12,34 +13,48 @@ from .forms import CommentForm, PostForm, ProfileForm
 from .models import Category, Comment, Post
 
 
-def filtered_select_posts(posts, user=None):
-    visible = Q(
+def filtered_select_posts(posts):
+    return posts.filter(
         is_published=True,
         pub_date__lte=now(),
         category__is_published=True,
     )
-    if user is not None and user.is_authenticated:
-        visible |= Q(author=user)
-    return posts.select_related('author', 'category', 'location').filter(
-        visible
+
+
+# количество комментариев в отдельной функции
+def annotate_comment_count(posts):
+    return (
+        posts.select_related('author', 'category', 'location')
+        .annotate(comment_count=Count('comments'))
+        .order_by('-pub_date')
     )
 
 
 def paginate_posts(request, posts):
-    paginator = Paginator(posts.with_comment_count(), POSTS_BY_PAGE)
+    paginator = Paginator(posts, POSTS_BY_PAGE)
     return paginator.get_page(request.GET.get('page'))
 
 
 def index(request):
-    posts = filtered_select_posts(Post.objects)
+    posts = annotate_comment_count(filtered_select_posts(Post.objects))
     page_obj = paginate_posts(request, posts)
     return render(request, 'blog/index.html', {'page_obj': page_obj})
 
 
 def get_visible_post(request, post_id):
-    return get_object_or_404(
-        filtered_select_posts(Post.objects, request.user), pk=post_id,
-    )
+    try:
+        post = get_object_or_404(Post, pk=post_id)
+    except Http404 as error:
+        raise Http404(f'Пост с post_id={post_id} не найден.') from error
+
+    if post.author_id != request.user.pk and (
+        not post.is_published
+        or post.pub_date > now()
+        or post.category is None
+        or not post.category.is_published
+    ):
+        raise Http404(f'Пост с post_id={post_id} не найден.')
+    return post
 
 
 def render_post_detail(request, post, form):
@@ -60,7 +75,7 @@ def category_posts(request, category_slug):
     category = get_object_or_404(
         Category, slug=category_slug, is_published=True
     )
-    posts = filtered_select_posts(category.posts)
+    posts = annotate_comment_count(filtered_select_posts(category.posts))
     page_obj = paginate_posts(request, posts)
     return render(request, 'blog/category.html', {
         'page_obj': page_obj,
@@ -70,10 +85,15 @@ def category_posts(request, category_slug):
 
 def profile(request, username):
     profile_user = get_object_or_404(get_user_model(), username=username)
-    posts = filtered_select_posts(profile_user.posts, request.user)
+    posts = profile_user.posts.all()
+    is_profile_owner = request.user == profile_user
+    if not is_profile_owner:
+        posts = filtered_select_posts(posts)
+    posts = annotate_comment_count(posts)
     page_obj = paginate_posts(request, posts)
     return render(request, 'blog/profile.html', {
         'profile': profile_user,
+        'is_profile_owner': is_profile_owner,
         'page_obj': page_obj,
     })
 
